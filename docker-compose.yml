@@ -1,0 +1,43 @@
+name: minio-stack
+
+services:
+  minio:
+    image: quay.io/minio/minio:RELEASE.2025-03-12T18-04-18Z
+    container_name: minio
+    restart: unless-stopped
+    user: "1000:1000"
+    # Note: We expose NO ports here, only through Nginx
+    volumes:
+      - /data/minio/data:/data
+    env_file:
+      - .env
+    # We enable Erasure Coding mode even on one drive by using sub-paths
+    command: server /data/drive{1...4} --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 4GB
+
+  nginx:
+    image: nginx:stable-alpine
+    container_name: minio-proxy
+    restart: unless-stopped
+    ports:
+      - "9000:9000" # MinIO API
+      - "9001:9001" # MinIO Console
+    volumes:
+      - ./configs/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      minio:
+        condition: service_healthy
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "3"
