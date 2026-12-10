@@ -2,6 +2,18 @@
 
 Este repositorio contiene una infraestructura de almacenamiento de objetos de grado profesional basada en **MinIO**, diseñada específicamente para soportar cargas pesadas de backup (como **Velero**) de forma estable y resiliente.
 
+> [!WARNING]
+> **MinIO community ya no se mantiene.** El repositorio `minio/minio` está archivado desde abril
+> de 2026 y su última versión es de octubre de 2025, sin más parches de seguridad. A diciembre de
+> 2026, la imagen que fija este repo (`RELEASE.2025-03-12T18-04-18Z`) no se puede descargar de
+> forma anónima ni de quay.io ni de Docker Hub, así que `make up` falla en una máquina nueva.
+>
+> Para Velero basta con una API S3. Alternativas mantenidas: [SeaweedFS](https://github.com/seaweedfs/seaweedfs)
+> (Apache-2.0, con versionado y object lock), Garage o el S3 de tu NAS. Velero 1.19 restaurando desde
+> SeaweedFS 4.57 está ensayado en [este laboratorio](https://teo-devops.github.io/platform-casebook/labs/velero-seaweedfs-restore/),
+> y el análisis completo está en el [caso 0002 de platform-casebook](https://teo-devops.github.io/platform-casebook/cases/0002-backup-target-and-restore/).
+> Este repo se queda como referencia para quien ya tenga la imagen.
+
 ## 🏗️ Arquitectura del Sistema
 
 A diferencia de un despliegue básico, esta solución utiliza una arquitectura de tres capas:
@@ -64,7 +76,7 @@ Este comando realizará: `Install Docker` -> `Setup Disk` -> `OS Hardening` -> `
 
 Tras completar el despliegue, utiliza estos datos en tu cluster de Kubernetes:
 
--   **Endpoint:** `http://<IP-DE-TU-VM>:9000` (o `localhost` si es prueba local).
+-   **Endpoint:** `http://<IP-DE-TU-VM>:9000` (o `localhost` si es prueba local). Fuera de un laboratorio, usa `https`: por aquí pasan todos los datos de tus aplicaciones.
 -   **Console (UI):** `http://<IP-DE-TU-VM>:9001`
 -   **Bucket:** `velero-backups`
 -   **Access Key:** El valor de `MINIO_STORAGE_USER` en tu `.env`.
@@ -86,4 +98,12 @@ Añade estos scripts a tu `crontab -e` para asegurar la disponibilidad:
 ```
 
 ### Protección contra Corrupción
-Gracias al modo **Erasure Coding**, MinIO verifica constantemente la integridad de tus backups. Si un bloque de disco falla, MinIO reconstruirá el archivo original usando los bloques de paridad de los otros "drives" virtuales.
+Gracias al modo **Erasure Coding**, MinIO verifica la integridad de tus backups. Si se corrompe un bloque (*bit rot*), MinIO reconstruye el archivo con los bloques de paridad de los otros "drives" virtuales.
+
+> [!IMPORTANT]
+> Los cuatro "drives" son carpetas de **un mismo disco**. Esto protege frente a bloques corruptos,
+> pero **no frente a la pérdida del disco ni de la VM**: en ese caso se pierden todas las copias.
+> Pon el almacenamiento en hardware que no comparta con el clúster que protege y guarda una
+> **segunda copia fuera del sitio con object lock**, escrita por un trabajo con credenciales propias
+> (Velero no admite inmutabilidad en su propio bucket). Y restaura algo cada mes: hasta entonces
+> no sabes si las copias sirven.
